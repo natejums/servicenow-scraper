@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "servicenow-scraper"
+version = "1.0.0"
+description = "Zero-dependency ServiceNow Table API client and CSV/JSON exporter"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Nate Jums" }]
+keywords = ["servicenow", "table-api", "csv", "export", "cli"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Utilities",
+]
+
+# No runtime dependencies, by design. Everything this package needs is in the
+# Python standard library.
+dependencies = []
+
+[project.scripts]
+sn-table = "servicenow_scraper.cli:run"
+
+[tool.setuptools]
+packages = ["servicenow_scraper"]
