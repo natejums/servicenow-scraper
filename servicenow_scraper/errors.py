@@ -22,6 +22,16 @@ class TransportError(ServiceNowError):
     """The request never produced an HTTP response (DNS, TCP, TLS, timeout)."""
 
 
+class RedirectRefused(ServiceNowError):
+    """The instance redirected somewhere the credentials must not follow.
+
+    Deliberately *not* a :class:`TransportError`: refusing a redirect is a
+    policy decision with a fixed outcome, so retrying it would waste the user's
+    time on a result that cannot change. It almost always means the instance is
+    behind an SSO portal that does not accept Basic authentication.
+    """
+
+
 class ResponseError(ServiceNowError):
     """A response arrived but its body was not the JSON envelope we expect."""
 
@@ -63,6 +73,7 @@ __all__ = [
     "NotFoundError",
     "PermissionError_",
     "RateLimitError",
+    "RedirectRefused",
     "ResponseError",
     "ServiceNowError",
     "TransportError",

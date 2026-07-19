@@ -6,8 +6,12 @@ A *transport* is any callable with the signature::
 
 It returns a :class:`Response` for every HTTP status - including 4xx and 5xx,
 which are data, not exceptions - and raises :class:`TransportError` only when
-no response was obtained at all. Narrowing the network surface to one function
-is what lets the entire client be tested without a socket.
+no response was obtained at all. The one other exception is
+:class:`RedirectRefused`, for a redirect that would carry the credentials
+off-host; it is a separate type because the client retries a
+:class:`TransportError` and that refusal must not be retried. Narrowing the
+network surface to one function is what lets the entire client be tested
+without a socket.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Mapping
 
-from .errors import ResponseError, TransportError
+from .errors import RedirectRefused, ResponseError, TransportError
 from .redact import snippet
 
 USER_AGENT = "servicenow-scraper (+https://github.com/natejums/servicenow-scraper)"
@@ -94,7 +98,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not is_safe_redirect(req.full_url, newurl):
-            raise TransportError(
+            raise RedirectRefused(
                 f"refusing to follow HTTP {code} redirect to a different host "
                 f"or scheme ({urllib.parse.urlsplit(newurl).netloc or newurl!r}). "
                 "This usually means the instance is behind an SSO portal that "
@@ -137,7 +141,9 @@ def urllib_transport(
             headers={k.lower(): v for k, v in (exc.headers or {}).items()},
             body=body,
         )
-    except TransportError:
+    except (RedirectRefused, TransportError):
+        # Raised by _SafeRedirectHandler from inside opener.open(); pass it
+        # through untouched rather than letting a later clause reshape it.
         raise
     except urllib.error.URLError as exc:
         reason = exc.reason

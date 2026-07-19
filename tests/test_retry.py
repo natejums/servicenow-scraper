@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from servicenow_scraper.errors import ApiError, TransportError
+from servicenow_scraper.errors import ApiError, RedirectRefused, TransportError
 from servicenow_scraper.retry import (
     compute_backoff,
     is_retryable,
@@ -196,6 +196,24 @@ class ClientRetryTests(unittest.TestCase):
         message = str(ctx.exception)
         self.assertIn("name resolution failed", message)
         self.assertIn("gave up after 3 attempt(s)", message)
+
+    def test_a_refused_redirect_is_not_retried(self):
+        # Refusing an off-host redirect is a policy decision with a fixed
+        # outcome, so retrying it would only sleep and re-hit the SSO endpoint.
+        sleeps = RecordingSleep()
+        transport = FakeTransport(
+            RedirectRefused("refusing to follow HTTP 302 redirect to a "
+                            "different host or scheme ('login.example')")
+        )
+        client = make_client(transport, sleep=sleeps, max_retries=4)
+
+        with self.assertRaises(RedirectRefused) as ctx:
+            client.fetch_all("incident")
+
+        self.assertEqual(transport.call_count, 1)
+        self.assertEqual(sleeps.delays, [])
+        # No "gave up after N attempt(s)": nothing was attempted twice.
+        self.assertNotIn("attempt(s)", str(ctx.exception))
 
     def test_zero_retries_fails_on_the_first_attempt(self):
         sleeps = RecordingSleep()

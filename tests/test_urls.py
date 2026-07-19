@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import unittest
 import urllib.parse
+import urllib.request
 
 from servicenow_scraper.client import build_query, build_url, validate_table
 from servicenow_scraper.credentials import normalize_host
-from servicenow_scraper.errors import ConfigError
-from servicenow_scraper.transport import is_safe_redirect
+from servicenow_scraper.errors import ConfigError, RedirectRefused, TransportError
+from servicenow_scraper.transport import _SafeRedirectHandler, is_safe_redirect
 
 
 class NormalizeHostTests(unittest.TestCase):
@@ -186,6 +187,21 @@ class SafeRedirectTests(unittest.TestCase):
 
     def test_non_http_scheme_is_refused(self):
         self.assertFalse(is_safe_redirect(self.BASE, "file:///etc/passwd"))
+
+    def test_handler_raises_the_non_retryable_type(self):
+        # The type matters as much as the refusal: TransportError would send
+        # the client into four pointless retries against an SSO endpoint.
+        handler = _SafeRedirectHandler()
+        request = urllib.request.Request(self.BASE)
+
+        with self.assertRaises(RedirectRefused) as ctx:
+            handler.redirect_request(
+                request, None, 302, "Found", {},
+                "https://login.microsoftonline.com/sso",
+            )
+
+        self.assertNotIsInstance(ctx.exception, TransportError)
+        self.assertIn("login.microsoftonline.com", str(ctx.exception))
 
 
 if __name__ == "__main__":
