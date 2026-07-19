@@ -27,7 +27,10 @@ htmlcov/
 *.swp
 .DS_Store
 
-# Exported data: never commit records pulled from an instance
-*.csv
-*.json
-!package.json
+# Exported data: never commit records pulled from an instance.
+# Anchored to the repo root, which is where the documented examples write
+# (-o p1.csv). Leaving these unanchored would also swallow JSON and CSV test
+# fixtures in subdirectories, which are exactly the kind of thing this repo
+# wants committed.
+/*.csv
+/*.json
