@@ -120,6 +120,36 @@ def build_url(host: str, table: str, query_string: str = "") -> str:
     return f"{url}?{query_string}" if query_string else url
 
 
+def _parse_records(response: Response) -> list[dict[str, Any]]:
+    """Unwrap the ``{"result": [...]}`` envelope, checking its shape.
+
+    Kept free of credentials on purpose: the messages raised here quote the
+    response body, and :meth:`TableClient._extract_records` is what scrubs
+    them. Raises :class:`ResponseError` for any shape that is not records.
+    """
+    payload = response.json()
+    if not isinstance(payload, dict) or "result" not in payload:
+        raise ResponseError(
+            "unexpected response: no 'result' key in the JSON body. "
+            f"Body began: {snippet(response.body, limit=200)!r}"
+        )
+    result = payload["result"]
+    if isinstance(result, dict):  # a single-record fetch by sys_id
+        return [result]
+    if not isinstance(result, list):
+        raise ResponseError(
+            f"unexpected response: 'result' was {type(result).__name__}, "
+            "expected a list of records"
+        )
+    for item in result:
+        if not isinstance(item, dict):
+            raise ResponseError(
+                "unexpected response: 'result' contained a "
+                f"{type(item).__name__} where a record object was expected"
+            )
+    return result
+
+
 class TableClient:
     """Reads records from one ServiceNow instance's Table API.
 
@@ -303,28 +333,16 @@ class TableClient:
             return response
 
     def _extract_records(self, response: Response) -> list[dict[str, Any]]:
-        """Unwrap the ``{"result": [...]}`` envelope, checking its shape."""
-        payload = response.json()
-        if not isinstance(payload, dict) or "result" not in payload:
-            raise ResponseError(
-                "unexpected response: no 'result' key in the JSON body. "
-                f"Body began: {snippet(response.body, limit=200)!r}"
-            )
-        result = payload["result"]
-        if isinstance(result, dict):  # a single-record fetch by sys_id
-            return [result]
-        if not isinstance(result, list):
-            raise ResponseError(
-                f"unexpected response: 'result' was {type(result).__name__}, "
-                "expected a list of records"
-            )
-        for item in result:
-            if not isinstance(item, dict):
-                raise ResponseError(
-                    "unexpected response: 'result' contained a "
-                    f"{type(item).__name__} where a record object was expected"
-                )
-        return result
+        """Unwrap the ``{"result": [...]}`` envelope, checking its shape.
+
+        Every :class:`ResponseError` out of here quotes part of the body, and a
+        misbehaving instance can echo our own credentials back at us, so the
+        message is scrubbed on the way out just like the API-error path.
+        """
+        try:
+            return _parse_records(response)
+        except ResponseError as exc:
+            raise ResponseError(self._scrub(str(exc))) from None
 
     # -- public API --------------------------------------------------------
 
