@@ -186,7 +186,13 @@ options:
   --version             show program's version number and exit
 ```
 
-Note the default `--limit 1000`. It is there so an exploratory command against a large table does not pull half a million records by accident; pass `--limit 0` when you genuinely want everything.
+Note the default `--limit 1000`. It is there so an exploratory command against a large table does not pull half a million records by accident; pass `--limit 0` when you genuinely want everything. If a run stops because it hit the cap, the CLI says so on stderr rather than letting a truncated export pass for a complete one:
+
+```console
+$ sn-table incident -q priority=1 --format csv -o p1.csv
+sn-table: wrote 1000 record(s) to p1.csv
+sn-table: stopped at the --limit of 1000 record(s); there may be more - pass --limit 0 to fetch everything
+```
 
 ## Use as a library
 

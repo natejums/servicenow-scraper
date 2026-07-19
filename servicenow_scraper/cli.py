@@ -267,6 +267,16 @@ def main(
             )
         elif not records:
             print(f"{PROGRAM}: no records matched", file=err)
+        if args.limit and written == args.limit:
+            # The walk stopped because it hit the cap, not because the data ran
+            # out. Without this the user cannot tell a complete export from a
+            # truncated one. Saying "there may be more" keeps the message true
+            # in the case where the total happens to equal the limit exactly.
+            print(
+                f"{PROGRAM}: stopped at the --limit of {args.limit} record(s); "
+                "there may be more - pass --limit 0 to fetch everything",
+                file=err,
+            )
         return EXIT_OK
     except ConfigError as exc:
         print(f"{PROGRAM}: {exc}", file=err)
