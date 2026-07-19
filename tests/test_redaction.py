@@ -7,8 +7,14 @@ import io
 import unittest
 
 from servicenow_scraper.credentials import Credentials
-from servicenow_scraper.errors import ApiError, ServiceNowError, TransportError
+from servicenow_scraper.errors import (
+    ApiError,
+    ResponseError,
+    ServiceNowError,
+    TransportError,
+)
 from servicenow_scraper.redact import MASK, redact, snippet
+from servicenow_scraper.transport import Response
 
 from . import support
 from .support import (
@@ -102,6 +108,38 @@ class ClientRedactionTests(unittest.TestCase):
 
         self.assertNotIn(SECRET, str(ctx.exception))
         self.assertNotIn(SECRET, ctx.exception.detail)
+        self.assertIn(MASK, str(ctx.exception))
+
+    def test_success_body_echoing_the_password_is_redacted(self):
+        # A 200 whose JSON has no 'result' key: the message quotes the body, so
+        # an instance that echoes our credentials back must not reach stderr.
+        transport = FakeTransport(
+            json_response({"echo": f"creds={SECRET}"})
+        )
+        client = make_client(transport, password=SECRET)
+
+        with self.assertRaises(ResponseError) as ctx:
+            client.fetch_all("incident")
+
+        self.assertNotIn(SECRET, str(ctx.exception))
+        self.assertIn(MASK, str(ctx.exception))
+
+    def test_non_json_body_echoing_the_password_is_redacted(self):
+        # The same leak by a different route: a 200 that is not JSON at all,
+        # which is what an SSO login page looks like.
+        transport = FakeTransport(
+            Response(
+                status=200,
+                headers={"content-type": "text/html"},
+                body=f"<html>login failed for {SECRET}</html>".encode("utf-8"),
+            )
+        )
+        client = make_client(transport, password=SECRET)
+
+        with self.assertRaises(ResponseError) as ctx:
+            client.fetch_all("incident")
+
+        self.assertNotIn(SECRET, str(ctx.exception))
         self.assertIn(MASK, str(ctx.exception))
 
     def test_transport_error_mentioning_the_password_is_redacted(self):
