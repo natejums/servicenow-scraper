@@ -167,6 +167,36 @@ class SuccessfulRunTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), [])
         self.assertIn("no records matched", result.stderr)
 
+    def test_hitting_the_limit_warns_that_the_export_may_be_truncated(self):
+        # 3 matching records but --limit 2: the user must be told the file is
+        # not the whole result set, or a truncated export reads as complete.
+        transport = FakeTransport(page(make_records(2)))
+
+        result = run_cli(["incident", "--limit", "2"], transport=transport)
+
+        self.assertEqual(result.code, 0)
+        self.assertEqual(len(json.loads(result.stdout)), 2)
+        self.assertIn("stopped at the --limit of 2 record(s)", result.stderr)
+        self.assertIn("--limit 0", result.stderr)
+
+    def test_a_short_page_does_not_warn_about_the_limit(self):
+        # Fewer records than the cap means the data ran out on its own, so the
+        # export is complete and the warning would be noise.
+        transport = FakeTransport(page(make_records(2)))
+
+        result = run_cli(["incident", "--limit", "10"], transport=transport)
+
+        self.assertEqual(result.code, 0)
+        self.assertNotIn("stopped at the --limit", result.stderr)
+
+    def test_unlimited_run_never_warns_about_the_limit(self):
+        transport = FakeTransport(page(make_records(2)), page([]))
+
+        result = run_cli(["incident", "--limit", "0"], transport=transport)
+
+        self.assertEqual(result.code, 0)
+        self.assertNotIn("stopped at the --limit", result.stderr)
+
     def test_verbose_logs_requests_to_stderr_only(self):
         transport = FakeTransport(page(make_records(1)))
 
