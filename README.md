@@ -91,11 +91,13 @@ JSON output does *not* flatten — nested objects are passed through as the API 
 
 ```console
 $ sn-table incident -q 'active=true^priority=1' --display-value all \
-    -f number,short_description,priority,assigned_to --limit 2
+    -f number,priority,assigned_to --limit 2
 [
   {
-    "number": "INC0010023",
-    "short_description": "Email delivery delayed for the Sales, EMEA group",
+    "number": {
+      "display_value": "INC0010023",
+      "value": "INC0010023"
+    },
     "priority": {
       "display_value": "1 - Critical",
       "value": "1"
@@ -106,8 +108,10 @@ $ sn-table incident -q 'active=true^priority=1' --display-value all \
     }
   },
   {
-    "number": "INC0010024",
-    "short_description": "Disk \"sda1\" at 98% on app-prod-04",
+    "number": {
+      "display_value": "INC0010024",
+      "value": "INC0010024"
+    },
     "priority": {
       "display_value": "1 - Critical",
       "value": "1"
@@ -119,6 +123,8 @@ $ sn-table incident -q 'active=true^priority=1' --display-value all \
   }
 ]
 ```
+
+Note that `--display-value all` wraps **every** field in a `{display_value, value}` pair, not just reference fields — `number` comes back wrapped too, with both members identical. That is why the CSV writer has to unwrap plain scalars as well as references. Under the default `--display-value false`, scalars are bare strings and only reference fields are objects, of the `{link, value}` form.
 
 ### Watching pagination and retries
 
@@ -137,7 +143,7 @@ The password is not in that output, and cannot be: it travels only in the `Autho
 
 ### When something is wrong
 
-Errors name the user, the table and the instance, and say what to check:
+Errors name the user and the instance, plus the table where it is relevant, and say what to check:
 
 ```console
 $ sn-table incident
@@ -230,6 +236,7 @@ Worth knowing before you rely on this:
 - **No CSV-injection escaping.** A field starting with `=`, `+`, `-` or `@` is written literally, so a spreadsheet may treat it as a formula. This is a deliberate choice not to corrupt your data; sanitise downstream if you are feeding it to Excel.
 - **Never tested against a live instance.** The test suite mocks the HTTP layer, and every sample output in this README was produced against a fake instance with a mocked transport — the data is synthetic. Request construction, pagination, retry behaviour, error mapping and parsing are all well covered; what has never been exercised is a real ServiceNow endpoint answering over a real socket.
 - **`pip install .` is untested.** The `pyproject.toml` is written and the package layout is standard, but this was authored in an environment with no package installer available. `python3 -m servicenow_scraper` is the path that has actually been run.
+- **Only Python 3.13 has actually been exercised.** `requires-python` declares a floor of 3.10 and nothing in the source reaches past that floor knowingly, but the suite has only ever been run on 3.13. Treat 3.10 through 3.12 as expected-to-work rather than verified.
 
 ## Development
 
@@ -237,9 +244,9 @@ No dependencies, so there is no setup step:
 
 ```console
 $ python3 -m unittest discover
-.........................................................................................................................................................
+................................................................................................................................................................
 ----------------------------------------------------------------------
-Ran 153 tests in 0.029s
+Ran 160 tests in 0.254s
 
 OK
 ```
